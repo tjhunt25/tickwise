@@ -380,6 +380,7 @@ const look=()=>({layout:{background:{type:'solid',color:P.bg},textColor:P.text,f
 const mk=(el,sub)=>{const o=look();o.autoSize=true;o.crosshair={mode:0};o.timeScale={...o.timeScale,timeVisible:true,secondsVisible:false,rightOffset:6,visible:!sub};if(sub){o.handleScroll=false;o.handleScale=false}return LW.createChart(el,o)};
 const main=mk($('#c-main')),rsiC=mk($('#c-rsi'),1),macdC=mk($('#c-macd'),1),stochC=mk($('#c-stoch'),1),sideC=mk($('#c-side'));
 const SUBS=[rsiC,macdC,stochC];
+[main,sideC,rsiC,macdC,stochC].forEach(c=>c.timeScale().applyOptions({minBarSpacing:0.05}));
 const ln=(c,color,w=1.5)=>c.addLineSeries({color,lineWidth:w,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
 
 const volS=main.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});
