@@ -72,7 +72,12 @@ main{display:grid;grid-template-columns:52px minmax(0,1fr) 360px;min-height:0}
 #side-px{font-weight:600;font-variant-numeric:tabular-nums}
 #c-side{flex:1 1 auto;min-height:200px;position:relative}
 #bbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
-#bbar .seg{border:0;background:none}#bbar .seg button{min-height:32px;border-radius:6px;font-weight:600}
+#bbar .seg{border:0;background:none;overflow:visible;flex-wrap:wrap}
+.tfmore{position:relative}.tfmore summary{min-height:32px;padding:0 10px;border:0;background:none;color:var(--mut);font-weight:600}
+.tfpop{position:absolute;bottom:calc(100% + 8px);left:0;z-index:30;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px;width:300px;box-shadow:0 10px 30px #0009}
+.tfg+.tfg{margin-top:8px}.tfg b{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}.tfg div{display:flex;flex-wrap:wrap;gap:4px}
+.tfg button{min-width:44px;min-height:32px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;font:inherit;font-size:13px;font-weight:600}
+.tfg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}.tfg button:disabled{opacity:.35;cursor:default}#bbar .seg button{min-height:32px;border-radius:6px;font-weight:600}
 #bbar .bright{display:flex;gap:12px;align-items:center}#logbtn{font:inherit;font-size:13px;font-weight:600;color:var(--mut);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px;min-height:30px;cursor:pointer}#logbtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 #clock{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
 #c-main{flex:1 1 auto;min-height:220px;position:relative}
@@ -245,9 +250,42 @@ body.focus aside,body.focus footer{display:none}
 const LW=window.LightweightCharts;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TFS=['1m','5m','15m','1h','4h','1D','1W'];
-const SEC={'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1D':86400,'1W':604800};
-const BIN={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1D':'1d','1W':'1w'};
+// Every timeframe: [key, seconds, group]. Binance/Twelve Data serve some natively; the rest are built from smaller candles.
+const TF_ALL=[['1s',1,'Seconds'],['5s',5,'Seconds'],['15s',15,'Seconds'],['30s',30,'Seconds'],
+  ['1m',60,'Minutes'],['2m',120,'Minutes'],['3m',180,'Minutes'],['5m',300,'Minutes'],['10m',600,'Minutes'],['15m',900,'Minutes'],['30m',1800,'Minutes'],['45m',2700,'Minutes'],
+  ['1h',3600,'Hours'],['2h',7200,'Hours'],['3h',10800,'Hours'],['4h',14400,'Hours'],['6h',21600,'Hours'],['8h',28800,'Hours'],['12h',43200,'Hours'],
+  ['1D',86400,'Days'],['3D',259200,'Days'],['1W',604800,'Days'],['1M',2592000,'Days']];
+const TFS=['1m','5m','15m','1h','4h','1D','1W'];       // quick buttons; everything else is in the menu
+const SEC=Object.fromEntries(TF_ALL.map(([k,v])=>[k,v]));
+const BIN={'1s':'1s','1m':'1m','3m':'3m','5m':'5m','15m':'15m','30m':'30m','1h':'1h','2h':'2h','4h':'4h','6h':'6h','8h':'8h','12h':'12h','1D':'1d','3D':'3d','1W':'1w','1M':'1M'};
+const BIN_BASE={'5s':'1s','15s':'1s','30s':'1s','2m':'1m','10m':'5m','45m':'15m','3h':'1h'};
+const TD_IV={'1m':'1min','5m':'5min','15m':'15min','30m':'30min','45m':'45min','1h':'1h','2h':'2h','4h':'4h','1D':'1day','1W':'1week','1M':'1month'};
+const TD_BASE={'2m':'1m','3m':'1m','10m':'5m','3h':'1h','6h':'1h','8h':'1h','12h':'4h','3D':'1D'};
+const BASE_SEC={'1s':1,'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1D':86400};
+// Merge small candles into larger ones on UTC boundaries (weeks start Monday, months use calendar months)
+function aggregate(src,tf){
+  const sec=SEC[tf],out=[];let cur=null;
+  const bucket=t=>{const u=t-OFF;if(tf==='1M'){const d=new Date(u*1000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/1000+OFF}if(tf==='1W')return Math.floor((u-345600)/604800)*604800+345600+OFF;return Math.floor(u/sec)*sec+OFF};
+  src.forEach(b=>{const k=bucket(b.time);if(!cur||cur.time!==k){if(cur)out.push(cur);cur={time:k,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}}else{cur.high=Math.max(cur.high,b.high);cur.low=Math.min(cur.low,b.low);cur.close=b.close;cur.volume=cur.volume==null||b.volume==null?null:cur.volume+b.volume}});
+  if(cur)out.push(cur);return out;
+}
+const kl=k=>({time:k[0]/1000+OFF,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]});
+// Binance candles for any timeframe; pages back in time when building larger candles from small ones
+async function binanceBars(sym,tf){
+  const native=BIN[tf],base=native?null:BIN_BASE[tf];
+  const iv=native||base;
+  const factor=native?1:SEC[tf]/BASE_SEC[base==='1d'?'1D':base];
+  const pages=native?1:Math.min(8,Math.ceil(600*factor/1000));
+  let all=[],end=null,status=200;
+  for(let p=0;p<pages;p++){
+    const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=1000${end?`&endTime=${end}`:''}`);
+    status=r.status;if(!r.ok)break;
+    const j=await r.json();if(!j.length)break;
+    all=j.map(kl).concat(all);end=j[0][0]-1;if(j.length<1000)break;
+  }
+  if(!all.length){const e=new Error('fetch');e.status=status;throw e}
+  return native?all:aggregate(all,tf);
+}
 const BASE={BTCUSDT:97000,ETHUSDT:3600,SOLUSDT:210,BNBUSDT:690,XRPUSDT:2.3,ADAUSDT:0.95,DOGEUSDT:0.38,AVAXUSDT:42,LINKUSDT:24,DOTUSDT:8.4,LTCUSDT:115,TRXUSDT:0.27,BCHUSDT:520,ATOMUSDT:7.8,NEARUSDT:6.1,UNIUSDT:14};
 const SYMS=Object.keys(BASE);
 const cgidOf=s=>CGID[s]||(st.cgids&&st.cgids[s])||null;
@@ -309,16 +347,16 @@ async function tdCall(tool,input,cache){
   return j;
 }
 async function stockBars(sym){
-  const{symbol,mic}=stkOf(sym),[interval,outputsize]=STK_RNG[st.rng]||STK_RNG['30'];
+  const tf=SEC[st.tf]<60?'1m':st.tf,nat=TD_IV[tf],base=nat?null:TD_BASE[tf],interval=nat||TD_IV[base],outputsize=SEC[tf]>=86400||(base&&SEC[base]>=86400)?5000:(nat?1000:Math.min(5000,Math.ceil(800*SEC[tf]/SEC[base])));
   const input={symbol,interval,outputsize};if(mic)input.mic_code=mic;
-  const pl=await tdCall('get_time_series',input,{staleTime:300000,gcTime:1800000});const b=tdBars(pl);
+  const pl=await tdCall('get_time_series',input,{staleTime:300000,gcTime:1800000});let b=tdBars(pl);if(base&&b.length)b=aggregate(b,tf);
   if(b.length<2){const txt=typeof pl==='string'?pl.slice(0,160):JSON.stringify(pl==null?null:pl).slice(0,160);throw{code:'tool_error',message:'no price data ('+txt+')'}}
   return b;
 }
 const nameOf=s=>NAMES[s]||(st.cnames&&st.cnames[s])||nice(s);
 const NAMES={BTCUSDT:'Bitcoin',ETHUSDT:'Ethereum',SOLUSDT:'Solana',BNBUSDT:'BNB',XRPUSDT:'XRP',ADAUSDT:'Cardano',DOGEUSDT:'Dogecoin',AVAXUSDT:'Avalanche',LINKUSDT:'Chainlink',DOTUSDT:'Polkadot',LTCUSDT:'Litecoin',TRXUSDT:'TRON',BCHUSDT:'Bitcoin Cash',ATOMUSDT:'Cosmos',NEARUSDT:'NEAR Protocol',UNIUSDT:'Uniswap'};
 const CGID={BTCUSDT:'bitcoin',ETHUSDT:'ethereum',SOLUSDT:'solana',BNBUSDT:'binancecoin',XRPUSDT:'ripple',ADAUSDT:'cardano',DOGEUSDT:'dogecoin',AVAXUSDT:'avalanche-2',LINKUSDT:'chainlink',DOTUSDT:'polkadot',LTCUSDT:'litecoin',TRXUSDT:'tron',BCHUSDT:'bitcoin-cash',ATOMUSDT:'cosmos',NEARUSDT:'near',UNIUSDT:'uniswap'};
-const RANGES=[['24H','1'],['7D','7'],['1M','30'],['3M','90'],['1Y','365'],['All','max']];
+const RANGES=[['24H','1'],['7D','7'],['1M','30'],['3M','90'],['YTD','ytd'],['1Y','365'],['All','max']];
 const CG='CoinGecko';
 let mcp=null,cg=false,unChart=null,unWatch=null,watchKey='';
 const mcpReady=(window.claude&&typeof window.claude.use==='function')?Promise.resolve().then(()=>window.claude.use('mcp')).catch(()=>null):Promise.resolve(null);
@@ -426,7 +464,7 @@ async function barsFor(sym){
   if(isStk(sym))return stockBars(sym);
   if(sym.startsWith('CSV:'))return csvSets[sym.slice(4)]||[];
   if(cg&&mcp){const id=cgidOf(sym);if(!id)throw new Error('not listed');const r=await mcp.callTool(CG,'get-coin-market-chart',{id,days:st.rng},{cache:{staleTime:60000,gcTime:600000}});return cgBars(r.payload)}
-  if(live){const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${BIN[st.tf]}&limit=1000`);if(!r.ok)throw new Error('fetch');const j=await r.json();return j.map(k=>({time:k[0]/1000+OFF,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}))}
+  if(live)return binanceBars(sym,st.tf);
   return demo(sym,st.tf);
 }
 function nearest(arr,t,gap){let lo=0,hi=arr.length-1;if(hi<0)return-1;while(lo<hi){const m=(lo+hi)>>1;if(arr[m].time<t)lo=m+1;else hi=m}let i=lo;if(i>0&&Math.abs(arr[i-1].time-t)<Math.abs(arr[i].time-t))i--;return Math.abs(arr[i].time-t)<=gap?i:-1}
@@ -477,7 +515,7 @@ function render(fit){
   mainS.setData(bars.map(fmt));
   volS.setData(hasVol()?bars.map(vfmt):[]);
   calcInd();drawAll();
-  if(fit){const n=bars.length;if(st.rng==='max'&&(cg||isStk(st.sym)))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6});loadCmp();if(st.split)sideRefresh(true)}
+  if(fit){const n=bars.length;if((cg&&!isStk(st.sym)&&st.rng==='max')||(isStk(st.sym)&&SEC[st.tf]>=604800))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6});loadCmp();if(st.split)sideRefresh(true)}
   legend();header();drawWatch();
 }
 
@@ -485,7 +523,7 @@ function render(fit){
 function legend(b){
   b=b||bars[bars.length-1];if(!b)return;
   const i=findIdx(b.time),prev=i>0?bars[i-1].close:b.open,ch=b.close-prev,pc=ch/prev*100;
-  $('#lg-sym').textContent=nice(st.sym)+(st.sym.startsWith('CSV:')?'':' · '+((cg||isStk(st.sym))?(RANGES.find(r=>r[1]===st.rng)||RANGES[2])[0]:st.tf));
+  $('#lg-sym').textContent=nice(st.sym)+(st.sym.startsWith('CSV:')?'':' · '+((cg&&!isStk(st.sym))?(RANGES.find(r=>r[1]===st.rng)||RANGES[2])[0]:st.tf));
   $('#lg-o').textContent=fp(b.open);$('#lg-h').textContent=fp(b.high);$('#lg-l').textContent=fp(b.low);$('#lg-c').textContent=fp(b.close);
   $('#lg-v').textContent=b.volume!=null?fvol(b.volume):'—';
   const e=$('#lg-ch');e.textContent=(ch>=0?'+':'')+fp(ch)+' ('+(ch>=0?'+':'')+pc.toFixed(2)+'%)';e.className=ch>=0?'up':'dn';
@@ -592,6 +630,7 @@ function watchMarkets(){
 let mcpTried=false;
 function useCG(m){mcp=m;cg=true;drawTfs();}
 async function loadStock(id,prev){
+  if(SEC[st.tf]<60){st.tf='1D';drawTfs()}
   status('load');
   try{
     const b=await stockBars(st.sym);if(id!==loadId)return;
@@ -646,12 +685,10 @@ async function load(prev){
   if(cg)return loadCG(id);
   status('load');
   try{
-    const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(st.sym)}&interval=${BIN[st.tf]}&limit=1000`);
+    let b;
+    try{b=await binanceBars(st.sym,st.tf)}catch(err){if(id!==loadId)return;if(err.status===400){toast(`Couldn't find ${nice(st.sym)} on Binance`);st.sym=prev&&prev!==st.sym?prev:'BTCUSDT';save();return load()}throw err}
     if(id!==loadId)return;
-    if(r.status===400){toast(`Couldn't find ${nice(st.sym)} on Binance`);st.sym=prev&&prev!==st.sym?prev:'BTCUSDT';save();return load()}
-    if(!r.ok)throw 0;
-    const j=await r.json();if(id!==loadId)return;
-    bars=j.map(k=>({time:k[0]/1000+OFF,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}));
+    bars=b;
     live=true;status('live');render(true);openWS(id);
   }catch(e){
     if(id!==loadId)return;
@@ -668,8 +705,13 @@ async function load(prev){
 }
 function openWS(id){
   try{
-    ws=new WebSocket(`wss://stream.binance.com:9443/ws/${st.sym.toLowerCase()}@kline_${BIN[st.tf]}`);
-    ws.onmessage=e=>{if(id!==loadId)return;const k=JSON.parse(e.data).k;if(k)tick({time:k.t/1000+OFF,open:+k.o,high:+k.h,low:+k.l,close:+k.c,volume:+k.v})};
+    const native=!!BIN[st.tf],iv=BIN[st.tf]||BIN_BASE[st.tf];let parts={},bk=null;
+    ws=new WebSocket(`wss://stream.binance.com:9443/ws/${st.sym.toLowerCase()}@kline_${iv}`);
+    ws.onmessage=e=>{if(id!==loadId)return;const k=JSON.parse(e.data).k;if(!k)return;
+      const b={time:k.t/1000+OFF,open:+k.o,high:+k.h,low:+k.l,close:+k.c,volume:+k.v};
+      if(native)return tick(b);
+      const agg=aggregate([b],st.tf)[0];if(agg.time!==bk){bk=agg.time;parts={};const L=bars[bars.length-1];if(L&&L.time===bk)parts.prev={...L,time:b.time-1}}
+      parts[b.time]=b;tick(aggregate(Object.values(parts).sort((x,y)=>x.time-y.time),st.tf).pop())};
     ws.onclose=()=>{if(id===loadId)setTimeout(()=>{if(id===loadId)openWS(id)},3000)};
   }catch(e){}
 }
@@ -723,7 +765,7 @@ $('#w-add').addEventListener('click',()=>openSearch('',true));
 const FIB=[[0,'mut'],[0.236,'bb'],[0.382,'ema'],[0.5,'sma'],[0.618,'acc'],[0.786,'bb'],[1,'mut'],[1.618,'up']];
 const SWATCH=['#ff5a2e','#f2c14e','#26a874','#4ea8f2','#a58bf0','#e5484d','#e9edf3'];
 const DASH={solid:'',dashed:'7 5',dotted:'2 4'};
-const dkey=()=>st.sym+'|'+((cg||isStk(st.sym))?'cg'+st.rng:st.tf);
+const dkey=()=>st.sym+'|'+((cg&&!isStk(st.sym))?'cg'+st.rng:st.tf);
 const dl=()=>st.draw[dkey()]||(st.draw[dkey()]=[]);
 let sel=null,uid=Date.now(),hist=[],redo=[],drag=null,keep=false,magnet=false;
 const nid=()=>'d'+(uid++).toString(36);
@@ -1091,15 +1133,18 @@ function fillPickers(){
 }
 function drawTfs(){
   const csv=st.sym.startsWith('CSV:');
-  $('#tfs').setAttribute('aria-label',(cg||isStk(st.sym))?'Date range':'Timeframe');
-  const rngMode=cg||isStk(st.sym);
-  $('#tfs').innerHTML=rngMode
-    ?RANGES.map(([l,v])=>`<button data-rng="${v}" aria-pressed="${v===st.rng}" ${csv?'disabled':''}>${l}</button>`).join('')
-    :TFS.map(t=>`<button data-tf="${t}" aria-pressed="${t===st.tf}" ${csv?'disabled':''}>${t}</button>`).join('');
+  const stk=isStk(st.sym),rngMode=cg&&!stk;
+  $('#tfs').setAttribute('aria-label',rngMode?'Date range':'Timeframe');
+  if(rngMode){$('#tfs').innerHTML=RANGES.map(([l,v])=>`<button data-rng="${v}" aria-pressed="${v===st.rng}" ${csv?'disabled':''}>${l}</button>`).join('');return}
+  const ok=t=>!(stk&&SEC[t]<60);
+  const quick=[...TFS];if(!quick.includes(st.tf))quick.push(st.tf);
+  let groups='';[...new Set(TF_ALL.map(x=>x[2]))].forEach(g=>{groups+=`<div class="tfg"><b>${g}</b><div>${TF_ALL.filter(x=>x[2]===g).map(([t])=>`<button data-tf="${t}" aria-pressed="${t===st.tf}" ${ok(t)&&!csv?'':'disabled'} title="${ok(t)?'':'Not available for stocks'}">${t}</button>`).join('')}</div></div>`});
+  $('#tfs').innerHTML=quick.map(t=>`<button data-tf="${t}" aria-pressed="${t===st.tf}" ${csv?'disabled':''}>${t}</button>`).join('')+
+    `<details class="tfmore"><summary aria-label="All timeframes">▾</summary><div class="tfpop">${groups}</div></details>`;
 }
 $('#tfs').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;
-  if(b.dataset.rng){st.rng=b.dataset.rng;load()}else if(b.dataset.tf){st.tf=b.dataset.tf;load()}
+  if(b.dataset.rng){st.rng=b.dataset.rng;load()}else if(b.dataset.tf){st.tf=b.dataset.tf;const d=b.closest('details');if(d)d.open=false;load()}
 });
 $('#cg-btn').addEventListener('click',async()=>{
   if(!mcp)return;
@@ -1113,7 +1158,7 @@ $('#type').addEventListener('change',e=>{st.type=e.target.value;save();makeMain(
 $('#ind-list').innerHTML=IND.map(([k,n,c])=>`<label><input type="checkbox" data-ind="${k}" ${st.inds[k]?'checked':''}>${n}<span class="sw" data-c="${c}"></span></label>`).join('');
 const paintSw=()=>document.querySelectorAll('.sw').forEach(s=>s.style.background=P[s.dataset.c]||P.mut);
 $('#ind-list').addEventListener('change',e=>{const k=e.target.dataset.ind;if(!k)return;st.inds[k]=e.target.checked;save();if(k==='vwap'&&e.target.checked&&bars.length&&bars[0].volume==null)toast('VWAP needs volume, which CoinGecko doesn\'t provide. It works with Binance data or a CSV with volume.',6000);volS.setData(hasVol()?bars.map(vfmt):[]);calcInd()});
-document.addEventListener('click',e=>{const d=$('#ind');if(d.open&&!d.contains(e.target))d.open=false});
+document.addEventListener('click',e=>{const d=$('#ind');if(d.open&&!d.contains(e.target))d.open=false;const m=document.querySelector('.tfmore');if(m&&m.open&&!m.contains(e.target))m.open=false});
 
 $('#csv').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
