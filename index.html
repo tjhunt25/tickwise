@@ -1012,6 +1012,8 @@ function drawSearch(note){
   $('#s-note').textContent=note||'';
   const L=$('#s-list');
   if(!sRows.length){L.innerHTML='<li class="s-empty">No matches yet. Try a coin name or ticker, like Pepe or ARB.</li>';return}
+  const Qx=$('#s-in').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(Qx){const rk=r=>{const t=nice(r.sym).toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g,'');return r.src==='stk'&&t===Qx?0:t===Qx?1:2};sRows=sRows.map((r,i)=>[r,i]).sort((a,b)=>rk(a[0])-rk(b[0])||a[1]-b[1]).map(x=>x[0])}
   sIdx=Math.min(sIdx,sRows.length-1);
   L.innerHTML=sRows.map((r,i)=>{const inW=st.watch.includes(r.sym);return`<li class="${i===sIdx?'hi':''}" role="option" aria-selected="${i===sIdx}" data-i="${i}">
     <button class="s-open" data-i="${i}"><b>${esc(nice(r.sym))}</b><span>${esc(r.name||'')}</span><span class="s-meta">${r.rank?'#'+esc(r.rank):''} ${esc(r.src==='cg'?'CoinGecko':r.src==='bin'?'Binance':r.src==='csv'?'CSV':r.src==='stk'?'Stock · '+(r.exch||''):'')}</span></button>
