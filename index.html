@@ -1162,7 +1162,7 @@ $('#keybtn').addEventListener('click',openKey);$('#k-x').addEventListener('click
 $('#keydlg').addEventListener('click',e=>{if(e.target.id==='keydlg')closeKey()});
 $('#k-in').addEventListener('keydown',e=>{if(e.key==='Enter')$('#k-save').click();if(e.key==='Escape')closeKey()});
 $('#k-save').addEventListener('click',async()=>{
-  const v=$('#k-in').value.trim();if(!/^[A-Za-z0-9]{16,64}$/.test(v)){$('#k-msg').textContent='That doesn\'t look like a Twelve Data API key (letters and numbers only).';return}
+  const v=$('#k-in').value.replace(/\s+/g,'').replace(/^["'`]+|["'`]+$/g,'').replace(/^apikey[:=]?/i,'');if(v.length<8||v.length>200){$('#k-msg').textContent='That looks too short or too long for an API key. Copy it again from Twelve Data.';return}
   try{localStorage.setItem(TD_KEY,v)}catch(e){$('#k-msg').textContent='This browser blocked saving the key.';return}
   $('#k-in').value='';$('#k-msg').textContent='Saved. Checking it…';
   try{await tdCall('get_quote',{symbol:'MSTR'});$('#k-msg').textContent='Key works. Search for MSTR or any US stock.';stkKey='';watchStocks()}
