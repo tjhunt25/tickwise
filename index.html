@@ -348,6 +348,7 @@ async function tdCall(tool,input,cache){
   return j;
 }
 async function stockBars(sym){
+  const{symbol,mic}=stkOf(sym);
   const tf=SEC[st.tf]<60?'1m':st.tf,nat=TD_IV[tf],base=nat?null:TD_BASE[tf],interval=nat||TD_IV[base],outputsize=SEC[tf]>=86400||(base&&SEC[base]>=86400)?5000:(nat?1000:Math.min(5000,Math.ceil(800*SEC[tf]/SEC[base])));
   const input={symbol,interval,outputsize};if(mic)input.mic_code=mic;
   const pl=await tdCall('get_time_series',input,{staleTime:300000,gcTime:1800000});let b=tdBars(pl);if(base&&b.length)b=aggregate(b,tf);
