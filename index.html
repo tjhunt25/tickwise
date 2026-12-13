@@ -51,6 +51,7 @@ details{position:relative}summary{list-style:none}summary::-webkit-details-marke
   <select id="cmp" aria-label="Compare with another coin"><option value="">Compare…</option></select>
   <button class="btn" id="split" aria-pressed="false" title="Show a second chart">2 charts</button>
   <button class="btn" id="focus" aria-pressed="false" title="Hide side panels and go full screen">Focus</button>
+  <button class="btn" id="keybtn" title="Add your own Twelve Data API key for stock prices">Stocks key</button>
   <label class="btn">Import CSV<input id="csv" type="file" accept=".csv,text/csv,text/plain" hidden></label>
   <span id="status" class="badge">Loading…</span>
 </header>
@@ -165,6 +166,11 @@ aside ul{list-style:none;margin:0;padding:0}
 #demo-note{font-size:13px;color:var(--mut);background:var(--pan);border-radius:8px;padding:10px 12px;margin:0}
 footer{font-size:12px;color:var(--mut);padding:6px 12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 14px}
 footer a{color:inherit}
+#keydlg{position:fixed;inset:0;z-index:41;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:10vh 12px 12px}
+.k-p{font-size:14px;color:var(--mut);margin:8px 2px}.k-p a{color:var(--ink)}.k-p li{margin:3px 0}
+#k-in{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 14px;min-height:46px;margin-top:6px}
+.k-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.k-row button{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer}
+.k-row .k-primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 #srch{position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:8vh 12px 12px}
 .sbox{width:min(640px,100%);max-height:80vh;display:flex;flex-direction:column;background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px #000a;padding:14px}
 .shead{display:flex;justify-content:space-between;align-items:center}.shead h2{margin:0;font-size:17px}
@@ -219,6 +225,16 @@ body.focus aside,body.focus footer{display:none}
     <p id="s-note"></p>
     <ul id="s-list" role="listbox" aria-label="Results"></ul>
     <p class="s-tip">Enter opens the chart · Shift+Enter adds to watchlist · Ctrl+K opens search</p>
+  </div>
+</div>
+<div id="keydlg" hidden role="dialog" aria-modal="true" aria-labelledby="k-title">
+  <div class="sbox">
+    <div class="shead"><h2 id="k-title">Stock prices: your Twelve Data API key</h2><button id="k-x" aria-label="Close">×</button></div>
+    <p class="k-p">Stocks like MSTR load from Twelve Data using your own free API key. It's saved only in this browser and sent only to Twelve Data. Inside Claude, your Twelve Data connector is used instead and no key is needed.</p>
+    <ol class="k-p"><li>Sign in at <a href="https://twelvedata.com/account/api-keys" target="_blank" rel="noopener">twelvedata.com/account/api-keys</a></li><li>Copy your API key and paste it below</li></ol>
+    <input id="k-in" type="password" autocomplete="off" spellcheck="false" placeholder="Paste API key" aria-label="Twelve Data API key">
+    <div class="k-row"><button id="k-save" class="k-primary">Save key</button><button id="k-test">Test</button><button id="k-del">Remove</button></div>
+    <p id="k-msg" class="k-p" aria-live="polite"></p>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -278,12 +294,24 @@ function unwrap(r){
   }
   return p;
 }
+const TD_KEY='tw_td_key';
+const tdKey=()=>{try{return localStorage.getItem(TD_KEY)||''}catch(e){return''}};
+const tdAvail=()=>!!mcp||!!tdKey();
+const TD_REST={get_time_series:'time_series',get_quote:'quote',search_symbol:'symbol_search'};
+async function tdCall(tool,input,cache){
+  if(mcp)return unwrap(await mcp.callTool(TD,tool,input,cache?{cache}:undefined));
+  const key=tdKey();
+  if(!key)throw{code:'no_key',message:'Add your Twelve Data API key under Stocks key to load stocks here.'};
+  const q=new URLSearchParams();Object.entries(input).forEach(([k,v])=>{if(v!=null&&v!=='')q.set(k,String(v))});
+  const r=await fetch('https://api.twelvedata.com/'+TD_REST[tool]+'?'+q.toString(),{headers:{Authorization:'apikey '+key}});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.status==='error'){const m=j&&j.message?String(j.message):'HTTP '+r.status;throw{code:r.status===401||(j&&j.code===401)?'bad_key':r.status===429||(j&&j.code===429)?'rate_limited':'tool_error',message:m}}
+  return j;
+}
 async function stockBars(sym){
-  if(!mcp)throw{code:'no_mcp',message:'Stocks need the Twelve Data connector, which only works inside Claude.'};
   const{symbol,mic}=stkOf(sym),[interval,outputsize]=STK_RNG[st.rng]||STK_RNG['30'];
   const input={symbol,interval,outputsize};if(mic)input.mic_code=mic;
-  const r=await mcp.callTool(TD,'get_time_series',input,{cache:{staleTime:300000,gcTime:1800000}});
-  const pl=unwrap(r);const b=tdBars(pl);
+  const pl=await tdCall('get_time_series',input,{staleTime:300000,gcTime:1800000});const b=tdBars(pl);
   if(b.length<2){const txt=typeof pl==='string'?pl.slice(0,160):JSON.stringify(pl==null?null:pl).slice(0,160);throw{code:'tool_error',message:'no price data ('+txt+')'}}
   return b;
 }
@@ -570,7 +598,7 @@ async function loadStock(id,prev){
     bars=b;live=true;cgMsg();status('td');render(true);save();
   }catch(err){
     if(id!==loadId)return;
-    const msg=err&&err.code==='no_mcp'?err.message:tdErr(err);
+    const msg=err&&err.code==='no_key'?err.message:err&&err.code==='bad_key'?'Twelve Data rejected that API key. Check it under Stocks key.':tdErr(err);if(err&&(err.code==='no_key'||err.code==='bad_key'))openKey();
     toast(msg,7000);cgMsg(msg,err&&err.code==='approval_required');
     if(prev&&prev!==st.sym){st.sym=prev;save();return load()}
     st.sym='BTCUSDT';save();return load();
@@ -578,10 +606,26 @@ async function loadStock(id,prev){
   unChart=setInterval(async()=>{if(id!==loadId||document.hidden)return;try{const b=await stockBars(st.sym);if(id===loadId&&b.length>1){bars=b;render(false)}}catch(e){}},300000);
   watchStocks();
 }
-function tdErr(err){const m=cgErr(err)+(err&&err.code&&!['tool_error'].includes(err.code)?' ['+err.code+']':'');return m.replace(/CoinGecko/g,'Twelve Data').replace('Live prices need','Stock prices need')}
+function tdErr(err){if(err&&err.code==='rate_limited')return'Twelve Data rate limit reached (free plan: 8 requests a minute). Wait a minute and try again.';const m=cgErr(err)+(err&&err.code&&!['tool_error'].includes(err.code)?' ['+err.code+']':'');return m.replace(/CoinGecko/g,'Twelve Data').replace('Live prices need','Stock prices need')}
 let unStk=null,stkKey='';
+function applyQuotes(p,syms){
+  if(!p||typeof p!=='object')return;
+  const get=s=>p[stkOf(s).symbol]||(p.symbol===stkOf(s).symbol?p:null);
+  syms.forEach(s=>{const q=get(s);if(!q)return;const px=parseFloat(q.close),c=parseFloat(q.percent_change);if(isFinite(px))tick24[s]={p:px,c:isFinite(c)?c:null,h:parseFloat(q.high)||null,l:parseFloat(q.low)||null}});
+  drawWatch();header();
+}
 function watchStocks(){
-  if(!mcp)return;
+  if(!tdAvail())return;
+  if(!mcp){
+    const syms=[...new Set([...st.watch,st.sym])].filter(isStk).slice(0,8),key=syms.join();
+    if(key===stkKey&&unStk)return;
+    if(unStk)unStk();stkKey=key;unStk=null;
+    if(!syms.length)return;
+    const list=syms.map(s=>stkOf(s).symbol).join(',');
+    const poll=()=>{if(document.hidden)return;tdCall('get_quote',{symbol:list}).then(p=>applyQuotes(p,syms)).catch(()=>{})};
+    poll();const t=setInterval(poll,300000);unStk=()=>clearInterval(t);
+    return;
+  }
   const syms=[...new Set([...st.watch,st.sym])].filter(isStk).slice(0,8),key=syms.join();
   if(key===stkKey&&unStk)return;
   if(unStk)unStk();stkKey=key;unStk=null;
@@ -589,11 +633,7 @@ function watchStocks(){
   const list=syms.map(s=>stkOf(s).symbol).join(',');
   unStk=mcp.watchTool(TD,'get_quote',{symbol:list},ev=>{
     if(ev.type!=='data')return;
-    let p=unwrap(ev.result);
-    if(!p||typeof p!=='object')return;
-    const get=s=>p[stkOf(s).symbol]||(p.symbol===stkOf(s).symbol?p:null);
-    syms.forEach(s=>{const q=get(s);if(!q)return;const px=parseFloat(q.close),c=parseFloat(q.percent_change);if(isFinite(px))tick24[s]={p:px,c:isFinite(c)?c:null,h:parseFloat(q.high)||null,l:parseFloat(q.low)||null}});
-    drawWatch();header();
+    applyQuotes(unwrap(ev.result),syms);
   },{cache:{staleTime:300000,gcTime:1800000},refetchInterval:300000});
 }
 
@@ -602,7 +642,7 @@ async function load(prev){
   $('#sym').value=nice(st.sym);
   drawTfs();
   if(st.sym.startsWith('CSV:')){bars=csvSets[st.sym.slice(4)]||[];live=false;status('csv');render(true);return}
-  if(isStk(st.sym)){if(!mcp){const m=await Promise.race([mcpReady,new Promise(r=>setTimeout(()=>r(null),12000))]);if(id!==loadId)return;if(m)useCG(m)}return loadStock(id,prev)}
+  if(isStk(st.sym)){if(!mcp&&!tdKey()){const m=await Promise.race([mcpReady,new Promise(r=>setTimeout(()=>r(null),window.claude?12000:300))]);if(id!==loadId)return;if(m)useCG(m)}return loadStock(id,prev)}
   if(cg)return loadCG(id);
   status('load');
   try{
@@ -654,7 +694,7 @@ function tick(b){
 
 /* ---------- watchlist ---------- */
 async function pollWatch(){
-  if(mcp)watchStocks();
+  if(tdAvail())watchStocks();
   if(cg){watchMarkets();return}
   const list=[...new Set([...st.watch,st.sym])].filter(s=>!s.startsWith('CSV:'));
   if(!list.length)return;
@@ -965,7 +1005,7 @@ function openSym(s){if(!s||s===st.sym)return;const prev=st.sym;st.sym=s;load(pre
 let sRows=[],sIdx=0,sid=0,sTimer=null,binList=null,sAdd=false;
 function openSearch(q,add){sAdd=add;$('#srch').hidden=false;$('#s-title').textContent=add?'Add a ticker to your watchlist':'Search tickers';const i=$('#s-in');i.value=q||'';setTimeout(()=>{i.focus();i.setSelectionRange(i.value.length,i.value.length)},0);runSearch()}
 function closeSearch(){$('#srch').hidden=true;clearTimeout(sTimer);sid++;$('#sym').focus()}
-const localRows=()=>[...new Set([...SYMS,...st.watch,...Object.keys(st.cgids||{})])].filter(x=>!x.startsWith('CSV:')&&!isStk(x)).map(x=>({sym:x,id:cgidOf(x),name:nameOf(x),rank:null,src:'list'})).concat((mcp?[...new Map([...STOCKS.map(([t,n])=>['STK:'+t,n]),...st.watch.filter(isStk).map(x=>[x,nameOf(x)])])]:[]).map(([k,n])=>({sym:k,name:n,src:'stk',exch:'US'}))).concat(Object.keys(csvSets).map(n=>({sym:'CSV:'+n,name:'Your CSV file',src:'csv'})));
+const localRows=()=>[...new Set([...SYMS,...st.watch,...Object.keys(st.cgids||{})])].filter(x=>!x.startsWith('CSV:')&&!isStk(x)).map(x=>({sym:x,id:cgidOf(x),name:nameOf(x),rank:null,src:'list'})).concat((tdAvail()?[...new Map([...STOCKS.map(([t,n])=>['STK:'+t,n]),...st.watch.filter(isStk).map(x=>[x,nameOf(x)])])]:[]).map(([k,n])=>({sym:k,name:n,src:'stk',exch:'US'}))).concat(Object.keys(csvSets).map(n=>({sym:'CSV:'+n,name:'Your CSV file',src:'csv'})));
 function matchRows(rows,q){if(!q)return rows;const Q=q.toUpperCase();return rows.filter(r=>nice(r.sym).toUpperCase().replace('/','').includes(Q.replace('/',''))||String(r.name||'').toUpperCase().includes(Q)||String(r.id||'').toUpperCase().includes(Q)).sort((a,b)=>score(b,Q)-score(a,Q))}
 const score=(r,Q)=>{const t=nice(r.sym).toUpperCase().split('/')[0];return(t===Q?4:t.startsWith(Q)?2:0)+(String(r.name||'').toUpperCase().startsWith(Q)?1:0)};
 function drawSearch(note){
@@ -1013,10 +1053,9 @@ function runSearch(){
   },cg?350:150);
 }
 async function stockSearch(q,id){
-  if(!mcp||q.length<1)return;
+  if(!tdAvail()||q.length<1)return;
   try{
-    const r=await mcp.callTool(TD,'search_symbol',{symbol:q,outputsize:12},{cache:{staleTime:600000,gcTime:3600000}});if(id!==sid)return;
-    let p=unwrap(r);if(typeof p==='string')p=[];
+    let p=await tdCall('search_symbol',{symbol:q,outputsize:12},{staleTime:600000,gcTime:3600000});if(id!==sid)return;if(typeof p==='string')p=[];
     const arr=(Array.isArray(p)?p:Array.isArray(p&&p.data)?p.data:[]).filter(x=>x&&typeof x.symbol==='string'&&/Stock|ETF|Depositary/i.test(String(x.instrument_type||'')));
     arr.sort((a,b)=>(b.country==='United States')-(a.country==='United States'));
     const rows=arr.map(x=>{const us=x.country==='United States';const sym='STK:'+String(x.symbol).replace(/[^A-Za-z0-9.\-]/g,'')+(us?'':':'+String(x.mic_code||'').replace(/[^A-Z0-9]/g,''));
@@ -1116,6 +1155,21 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme)
 
 $('#logbtn').setAttribute('aria-pressed',!!st.log);
 $('#logbtn').addEventListener('click',()=>{st.log=!st.log;save();$('#logbtn').setAttribute('aria-pressed',st.log);drawCmp();if(st.log&&st.cmp)toast('Log scale applies when Compare is off')});
+/* ---------- stocks key dialog ---------- */
+function openKey(){$('#keydlg').hidden=false;$('#k-in').value='';$('#k-msg').textContent=mcp?'Inside Claude your Twelve Data connector is already used; a key is only needed on the public site.':tdKey()?'A key is saved in this browser.':'No key saved yet.';setTimeout(()=>$('#k-in').focus(),0)}
+function closeKey(){$('#keydlg').hidden=true}
+$('#keybtn').addEventListener('click',openKey);$('#k-x').addEventListener('click',closeKey);
+$('#keydlg').addEventListener('click',e=>{if(e.target.id==='keydlg')closeKey()});
+$('#k-in').addEventListener('keydown',e=>{if(e.key==='Enter')$('#k-save').click();if(e.key==='Escape')closeKey()});
+$('#k-save').addEventListener('click',async()=>{
+  const v=$('#k-in').value.trim();if(!/^[A-Za-z0-9]{16,64}$/.test(v)){$('#k-msg').textContent='That doesn\'t look like a Twelve Data API key (letters and numbers only).';return}
+  try{localStorage.setItem(TD_KEY,v)}catch(e){$('#k-msg').textContent='This browser blocked saving the key.';return}
+  $('#k-in').value='';$('#k-msg').textContent='Saved. Checking it…';
+  try{await tdCall('get_quote',{symbol:'MSTR'});$('#k-msg').textContent='Key works. Search for MSTR or any US stock.';stkKey='';watchStocks()}
+  catch(err){$('#k-msg').textContent=err&&err.code==='bad_key'?'Twelve Data rejected this key. Check you copied all of it.':'Saved, but the check failed: '+(err&&err.message||'unknown error')}
+});
+$('#k-test').addEventListener('click',async()=>{if(!tdAvail()){$('#k-msg').textContent='No key saved yet.';return}$('#k-msg').textContent='Checking…';try{const p=await tdCall('get_quote',{symbol:'MSTR'});$('#k-msg').textContent='Working. MSTR last close $'+(parseFloat(p&&p.close)||0).toFixed(2)+'.'}catch(err){$('#k-msg').textContent='Check failed: '+(err&&err.message||err&&err.code||'unknown error')}});
+$('#k-del').addEventListener('click',()=>{try{localStorage.removeItem(TD_KEY)}catch(e){}$('#k-msg').textContent='Key removed from this browser.';if(unStk){unStk();unStk=null}});
 /* ---------- clock ---------- */
 {const z=-new Date().getTimezoneOffset(),zs='UTC'+(z>=0?'+':'−')+Math.floor(Math.abs(z)/60)+(Math.abs(z)%60?':'+String(Math.abs(z)%60).padStart(2,'0'):'');
 const tickC=()=>{$('#clock').textContent=new Date().toLocaleTimeString(undefined,{hour12:false})+' '+zs};tickC();setInterval(tickC,1000)}
