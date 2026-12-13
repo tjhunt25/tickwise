@@ -44,6 +44,7 @@ details{position:relative}summary{list-style:none}summary::-webkit-details-marke
   <div class="brand"><i></i>Tickwise</div>
   <input id="sym" readonly aria-label="Symbol. Press to search tickers" spellcheck="false" autocomplete="off" placeholder="Search">
   <datalist id="syms"></datalist>
+  <div id="tfs" class="seg" role="group" aria-label="Timeframe"></div>
   <select id="type" aria-label="Chart type">
     <option value="candles">Candles</option><option value="bars">Bars</option><option value="line">Line</option><option value="area">Area</option>
   </select>
@@ -72,9 +73,9 @@ main{display:grid;grid-template-columns:52px minmax(0,1fr) 360px;min-height:0}
 #side-px{font-weight:600;font-variant-numeric:tabular-nums}
 #c-side{flex:1 1 auto;min-height:200px;position:relative}
 #bbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
-#bbar .seg{border:0;background:none;overflow:visible;flex-wrap:wrap}
-.tfmore{position:relative}.tfmore summary{min-height:32px;padding:0 10px;border:0;background:none;color:var(--mut);font-weight:600}
-.tfpop{position:absolute;bottom:calc(100% + 8px);left:0;z-index:30;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px;width:300px;box-shadow:0 10px 30px #0009}
+header #tfs{overflow:visible;flex-wrap:wrap;align-items:center}header #tfs>button{min-height:34px;font-weight:600}
+.tfmore{position:relative}.tfmore summary{min-height:34px;padding:0 10px;border:0;border-left:1px solid var(--line);border-radius:0;background:none;color:var(--mut);font-weight:600;display:flex;align-items:center}
+.tfpop{position:absolute;top:calc(100% + 8px);right:0;z-index:30;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px;width:300px;box-shadow:0 10px 30px #0009}
 .tfg+.tfg{margin-top:8px}.tfg b{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}.tfg div{display:flex;flex-wrap:wrap;gap:4px}
 .tfg button{min-width:44px;min-height:32px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;font:inherit;font-size:13px;font-weight:600}
 .tfg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}.tfg button:disabled{opacity:.35;cursor:default}#bbar .seg button{min-height:32px;border-radius:6px;font-weight:600}
@@ -133,7 +134,7 @@ main{display:grid;grid-template-columns:52px minmax(0,1fr) 360px;min-height:0}
     <div id="c-rsi" class="pane"><span class="tag">RSI 14</span></div>
     <div id="c-macd" class="pane"><span class="tag">MACD 12 26 9</span></div>
     <div id="c-stoch" class="pane"><span class="tag">Stoch RSI 14 14 3 3</span></div>
-    <div id="bbar"><div id="tfs" class="seg" role="group" aria-label="Timeframe"></div><span class="bright"><button id="logbtn" aria-pressed="false" title="Logarithmic price scale">Log</button><span id="clock"></span></span></div>
+    <div id="bbar"><span class="bleft"></span><span class="bright"><button id="logbtn" aria-pressed="false" title="Logarithmic price scale">Log</button><span id="clock"></span></span></div>
   </section>
   <section id="side" aria-label="Second chart" hidden>
     <div id="side-head"><select id="side-sel" aria-label="Second chart coin"></select><span id="side-px">—</span><span id="side-chg"></span></div>
