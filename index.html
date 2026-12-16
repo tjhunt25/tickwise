@@ -110,6 +110,7 @@ header #tfs{overflow:visible;flex-wrap:wrap;align-items:center}header #tfs>butto
     <button data-tool="rect" title="Rectangle (R)" aria-label="Rectangle"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
     <button data-tool="note" title="Text note (N)" aria-label="Text note"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg></button>
     <button data-tool="pos" title="Long or short position (P)" aria-label="Long or short position"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="8" fill="currentColor" opacity=".25"/><rect x="4" y="12" width="16" height="7"/><path d="M4 12h16"/></svg></button>
+    <button data-tool="measure" title="Measure: price change, % and days (or hold Shift and click or drag)" aria-label="Measure"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
     <button data-tool="alert" title="Price alert (A)" aria-label="Price alert"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></button>
     <hr>
     <button id="magnet" aria-pressed="false" title="Magnet: snap to candle open, high, low or close" aria-label="Magnet mode"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0012 0V4"/><path d="M6 8h4M14 8h4M10 4v8a2 2 0 004 0V4"/></svg></button>
@@ -363,9 +364,9 @@ const CG='CoinGecko';
 let mcp=null,cg=false,unChart=null,unWatch=null,watchKey='';
 const mcpReady=(window.claude&&typeof window.claude.use==='function')?Promise.resolve().then(()=>window.claude.use('mcp')).catch(()=>null):Promise.resolve(null);
 const OFF=-new Date().getTimezoneOffset()*60;
-const IND=[['vol','Volume','mut'],['sma','SMA 20','sma'],['ema','EMA 50','ema'],['bb','Bollinger Bands 20, 2','bb'],['vwap','VWAP (daily)','sma'],['ichi','Ichimoku 9 26 52','up'],['rsi','RSI 14','bb'],['macd','MACD 12 26 9','acc'],['stoch','Stoch RSI 14 14 3 3','ema'],['cyc','Halving cycles (BTC and MSTR)','sma']];
+const IND=[['vol','Volume','mut'],['sma','SMA 20','sma'],['ema','EMA 50','ema'],['bb','Bollinger Bands 20, 2','bb'],['vwap','VWAP (daily)','sma'],['ichi','Ichimoku 9 26 52','up'],['rsi','RSI 14','bb'],['macd','MACD 12 26 9','acc'],['stoch','Stoch RSI 14 14 3 3','ema'],['cyc','Halving cycles (BTC and MSTR)','sma'],['moon','Moon phases','ink']];
 
-let st={sym:'BTCUSDT',tf:'1h',rng:'30',type:'candles',inds:{vol:true,sma:true,ema:false,bb:false,vwap:false,ichi:false,rsi:true,macd:false,stoch:false,cyc:true},cmp:'',split:false,cgids:{},cnames:{},stk:{},side:'ETHUSDT',watch:['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','LINKUSDT'],draw:{},alerts:[]};
+let st={sym:'BTCUSDT',tf:'1h',rng:'30',type:'candles',inds:{vol:true,sma:true,ema:false,bb:false,vwap:false,ichi:false,rsi:true,macd:false,stoch:false,cyc:true,moon:false},cmp:'',split:false,cgids:{},cnames:{},stk:{},side:'ETHUSDT',watch:['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','LINKUSDT'],draw:{},alerts:[]};
 try{const s=JSON.parse(localStorage.getItem('tickwise')||'null');if(s)st={...st,...s,inds:{...st.inds,...(s.inds||{})}}}catch(e){}
 if(st.sym.startsWith('CSV:'))st.sym='BTCUSDT';
 const save=()=>{try{const c={...st};localStorage.setItem('tickwise',JSON.stringify(c))}catch(e){}};
@@ -811,7 +812,7 @@ function checkAlerts(sym,price){
 
 /* tools */
 const NEED={trend:2,fib:2,rect:2,pos:3};
-const HINTS={trend:['Click the first point','Click the second point'],fib:['Click the swing start (a high or low)','Click the swing end'],rect:['Click one corner','Click the opposite corner'],pos:['Click your entry price','Click your target','Click your stop'],hline:['Click a price level'],alert:['Click the price to alert at'],note:['Click where the note goes']};
+const HINTS={trend:['Click the first point','Click the second point'],fib:['Click the swing start (a high or low)','Click the swing end'],rect:['Click one corner','Click the opposite corner'],pos:['Click your entry price','Click your target','Click your stop'],measure:['Click and drag, or click two points, to measure'],hline:['Click a price level'],alert:['Click the price to alert at'],note:['Click where the note goes']};
 function setTool(t){
   tool=t;pts=[];
   document.querySelectorAll('#tools [data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
@@ -832,7 +833,7 @@ let down=null,placedAt=0;
 main.subscribeClick(p=>{if(tool==='cursor'&&!drag&&Date.now()-placedAt>400)select(null)});
 $('#c-main').addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}},true);
 $('#c-main').addEventListener('pointerup',e=>{
-  if(tool==='cursor'||!down)return;
+  if(tool==='cursor'||tool==='measure'||!down)return;
   const mv=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(mv>5)return;
   if(e.target.closest('#dtb,#note-ed'))return;
   const r=$('#c-main').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -938,14 +939,76 @@ function drawOv(){
       else if(tool==='fib')prev={k:'f',a,b:hover};
       else if(tool==='pos')prev=pts.length===1?{k:'p',a,b:hover}:{k:'p',a,b,c:hover};
     }
-    const cyc=st.inds.cyc&&(isBTC()||isMSTR())?`<g class="cyc">${cycleSvg(W,Ht,isMSTR()?MSTR_LOWS:LOWS)}</g>`:'';
-    s=`<defs><clipPath id="clp"><rect width="${W}" height="${Ht}"/></clipPath></defs><g clip-path="url(#clp)">${cyc}${items.map(d=>shape(d,W)).join('')}${prev?shape(prev,W,1):''}</g>`;
+    const moon=st.inds.moon?moonSvg(W,Ht):'';
+    const cyc=(st.inds.cyc&&(isBTC()||isMSTR())?`<g class="cyc">${cycleSvg(W,Ht,isMSTR()?MSTR_LOWS:LOWS)}</g>`:'')+moon;
+    s=`<defs><clipPath id="clp"><rect width="${W}" height="${Ht}"/></clipPath></defs><g clip-path="url(#clp)">${cyc}${items.map(d=>shape(d,W)).join('')}${prev?shape(prev,W,1):''}${measSvg(W,Ht)}</g>`;
     ov.classList.toggle('placing',tool!=='cursor');
   }
   if(s!==ovLast){ov.innerHTML=s;ovLast=s}
   requestAnimationFrame(drawOv);
 }
 requestAnimationFrame(drawOv);
+
+
+/* moon phases (Meeus, ch. 49: accurate to a few minutes) */
+function moonJD(k,full){
+  const T=k/1236.85,R=Math.PI/180,E=1-0.002516*T-0.0000074*T*T;
+  const M=(2.5534+29.1053567*k-0.0000014*T*T)*R,Mp=(201.5643+385.81693528*k+0.0107582*T*T)*R,F=(160.7108+390.67050284*k-0.0016118*T*T)*R,Om=(124.7746-1.56375588*k+0.0020672*T*T)*R;
+  let jd=2451550.09766+29.530588861*k+0.00015437*T*T-0.00000015*T*T*T;
+  jd+=(full?-0.40614:-0.4072)*Math.sin(Mp)+(full?0.17302:0.17241)*E*Math.sin(M)+(full?0.01614:0.01608)*Math.sin(2*Mp)+(full?0.01043:0.01039)*Math.sin(2*F)
+    +(full?0.00734:0.00739)*E*Math.sin(Mp-M)-(full?0.00515:0.00514)*E*Math.sin(Mp+M)+(full?0.00209:0.00208)*E*E*Math.sin(2*M)-0.00111*Math.sin(Mp-2*F)-0.00057*Math.sin(Mp+2*F)
+    +0.00056*E*Math.sin(2*Mp+M)-0.00042*Math.sin(3*Mp)+0.00042*E*Math.sin(M+2*F)+0.00038*E*Math.sin(M-2*F)-0.00024*E*Math.sin(2*Mp-M)-0.00017*Math.sin(Om);
+  return jd;
+}
+const moonUnix=(k,full)=>Math.round((moonJD(full?k+.5:k,full)-2440587.5)*86400);
+function moonsBetween(u0,u1){const out=[],k0=Math.floor((u0/86400+2440587.5-2451550.09766)/29.530588861)-1,k1=Math.ceil((u1/86400+2440587.5-2451550.09766)/29.530588861)+1;
+  for(let k=k0;k<=k1&&out.length<4000;k++){[0,1].forEach(f=>{const u=moonUnix(k,f);if(u>=u0&&u<=u1)out.push([u,f])})}return out}
+function moonSvg(W,Ht){
+  const r=main.timeScale().getVisibleLogicalRange();if(!r||!bars.length)return'';
+  const u0=lToT(r.from)-OFF-86400*15,u1=lToT(r.to)-OFF+86400*15,list=moonsBetween(u0,u1);
+  const xs=list.map(([u])=>X(u+OFF));let gap=1e9;for(let i=1;i<xs.length;i++)if(xs[i]!=null&&xs[i-1]!=null)gap=Math.min(gap,Math.abs(xs[i]-xs[i-1]));
+  if(gap<5)return'';const lines=gap>14,y=40;let s='';
+  list.forEach(([u,f],i)=>{const x=xs[i];if(x==null||x<-10||x>W+10)return;
+    if(lines)s+=`<line x1="${x}" x2="${x}" y1="${y+9}" y2="${Ht}" stroke="${f?'#e8e3c8':'#8a94a6'}" stroke-width="1" stroke-dasharray="1 4" opacity="${f?.35:.3}"/>`;
+    s+=f?`<circle cx="${x}" cy="${y}" r="6" fill="#f1ecd2"/><title>Full moon ${new Date(u*1000).toUTCString().slice(5,22)} UTC</title>`
+        :`<circle cx="${x}" cy="${y}" r="6" fill="#0b0e13" stroke="#8a94a6" stroke-width="1.5"/><title>New moon ${new Date(u*1000).toUTCString().slice(5,22)} UTC</title>`;
+  });
+  return`<g class="moon">${s}</g>`;
+}
+
+/* measure: hold Shift and click or drag, or use the ruler tool */
+let meas=null,measScroll=false;
+function endMeasure(){if(measScroll){main.applyOptions({handleScroll:true,handleScale:true});measScroll=false}}
+function durTxt(sec){sec=Math.abs(sec);const d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.round(sec%3600/60);return d?`${d}d${h?' '+h+'h':''}`:h?`${h}h${m?' '+m+'m':''}`:`${m}m`}
+function measSvg(W,Ht){
+  if(!meas||!meas.b)return'';
+  const{a,b}=meas,x1=X(a.t),x2=X(b.t),y1=Y(a.p),y2=Y(b.p);if([x1,x2,y1,y2].some(v=>v==null))return'';
+  const up=b.p>=a.p,C=up?P.up:P.dn,L=Math.min(x1,x2),R=Math.max(x1,x2),T=Math.min(y1,y2),B=Math.max(y1,y2),mx=(L+R)/2,my=(T+B)/2;
+  const dp=b.p-a.p,pc=a.p?dp/a.p*100:0,nb=Math.round(tToL(b.t)-tToL(a.t)),sec=b.t-a.t;
+  const t1=`${dp>=0?'+':'−'}${fp(Math.abs(dp))} (${pc>=0?'+':'−'}${Math.abs(pc).toFixed(2)}%)`,t2=`${nb} bar${Math.abs(nb)===1?'':'s'}, ${durTxt(sec)}${sec<0?' back':''}`;
+  const w=Math.max(t1.length,t2.length)*7+20,h=42,bx=Math.min(Math.max(mx-w/2,4),W-w-4),by=up?Math.max(T-h-8,4):Math.min(B+8,Ht-h-4);
+  const ah=(x,y,dx,dy)=>`<path d="M${x-dx*7-dy*5} ${y-dy*7-dx*5}L${x} ${y}L${x-dx*7+dy*5} ${y-dy*7+dx*5}" fill="none" stroke="${C}" stroke-width="1.5"/>`;
+  const sx=Math.sign(x2-x1)||1,sy=Math.sign(y2-y1)||1;
+  return`<g class="meas"><rect x="${L}" y="${T}" width="${R-L}" height="${B-T}" fill="${C}" fill-opacity=".16" stroke="${C}" stroke-opacity=".5"/>`+
+    `<line x1="${x1}" x2="${x2}" y1="${my}" y2="${my}" stroke="${C}" stroke-width="1.5"/>${R-L>14?ah(x2,my,sx,0):''}`+
+    `<line x1="${mx}" x2="${mx}" y1="${y1}" y2="${y2}" stroke="${C}" stroke-width="1.5"/>${B-T>14?ah(mx,y2,0,sy):''}`+
+    `<rect x="${bx}" y="${by}" width="${w}" height="${h}" rx="5" fill="${C}"/><text x="${bx+w/2}" y="${by+17}" text-anchor="middle" fill="#fff">${esc(t1)}</text><text x="${bx+w/2}" y="${by+34}" text-anchor="middle" fill="#fff">${esc(t2)}</text></g>`;
+}
+(()=>{const el=$('#c-main');let start=null;
+  const loc=e=>{const r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return x<=main.timeScale().width()&&y<=r.height-main.timeScale().height()?{x,y}:null};
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('#dtb,#note-ed,#legend,#bbar'))return;
+    if(meas&&meas.done){meas=null;e.stopPropagation();if(tool==='measure'&&!keep)setTool('cursor');return}
+    if(meas&&!meas.done){meas.done=true;endMeasure();e.stopPropagation();return}
+    const go=(e.shiftKey&&tool==='cursor')||tool==='measure';if(!go)return;
+    const q=loc(e);if(!q||!mainS||!bars.length)return;const pt=ptAt(q.x,q.y,false);if(!pt)return;
+    e.stopPropagation();e.preventDefault();
+    main.applyOptions({handleScroll:false,handleScale:false});measScroll=true;
+    meas={a:pt,b:pt,done:false};start={x:e.clientX,y:e.clientY};select(null);
+  },true);
+  window.addEventListener('pointermove',e=>{if(!meas||meas.done)return;const q=loc(e);if(!q)return;const pt=ptAt(q.x,q.y,false);if(pt)meas.b=pt});
+  window.addEventListener('pointerup',e=>{if(!meas||meas.done||!start)return;const mv=Math.hypot(e.clientX-start.x,e.clientY-start.y);start=null;if(mv>6){meas.done=true;endMeasure()}});
+})();
 
 /* select, move, reshape */
 function select(id){sel=id;tb()}
@@ -1027,7 +1090,7 @@ $('#clear').addEventListener('click',()=>{if(!dl().length){toast('No drawings on
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea'))return;
   const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
-  if(e.key==='Escape'){pts=[];select(null);setTool('cursor')}
+  if(e.key==='Escape'){pts=[];meas=null;endMeasure();select(null);setTool('cursor')}
   else if((e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();delSel()}
   else if(mod&&k==='z'&&!e.shiftKey){e.preventDefault();undo()}
   else if(mod&&(k==='y'||(k==='z'&&e.shiftKey))){e.preventDefault();redoF()}
