@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tickwise">
 <title>Tickwise charts</title>
 <meta name="claude:search" content="A free browser-based market charting terminal with candlestick, bar, line and area charts, seven timeframes, technical indicators (SMA, EMA, Bollinger Bands, RSI, MACD, volume), drawing tools, price alerts and a watchlist. Similar to stock and crypto charting platforms. Streams live crypto prices when it can reach the exchange, uses simulated data otherwise, and charts your own CSV price files.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,6 +50,7 @@ details{position:relative}summary{list-style:none}summary::-webkit-details-marke
   <input id="sym" readonly aria-label="Symbol. Press to search tickers" spellcheck="false" autocomplete="off" placeholder="Search">
   <datalist id="syms"></datalist>
   <div id="tfs" class="seg" role="group" aria-label="Timeframe"></div>
+  <div id="hctl"><div class="sheet-h"><b>Chart settings</b><button id="sheet-done" type="button">Done</button></div>
   <select id="type" aria-label="Chart type">
     <option value="candles">Candles</option><option value="bars">Bars</option><option value="line">Line</option><option value="area">Area</option>
   </select>
@@ -54,6 +60,8 @@ details{position:relative}summary{list-style:none}summary::-webkit-details-marke
   <button class="btn" id="focus" aria-pressed="false" title="Hide side panels and go full screen">Focus</button>
   <button class="btn" id="keybtn" title="Add your own Twelve Data API key for stock prices">Stocks key</button>
   <label class="btn">Import CSV<input id="csv" type="file" accept=".csv,text/csv,text/plain" hidden></label>
+  <p class="m-credit">Charting engine: <a href="https://github.com/tradingview/lightweight-charts">Lightweight Charts by TradingView</a> (Apache 2.0). Data: CoinGecko, Binance or Twelve Data. For information only, not financial advice.</p>
+  </div>
   <span id="status" class="badge">Loading…</span>
 </header>
 
@@ -198,17 +206,52 @@ footer a{color:inherit}
 #toast.on{opacity:1}
 body.focus main{grid-template-columns:52px minmax(0,1fr)}
 body.focus aside,body.focus footer{display:none}
+#hctl{display:contents}.sheet-h,.m-credit,#mtab{display:none}
 @media (max-width:820px){
-  body.focus main{grid-template-columns:minmax(0,1fr)}
-  #stage{flex-direction:column}
-  #side{border-left:0;border-top:1px solid var(--line);height:50vh;flex:none}
-  body{height:auto;overflow:auto}
-  main{grid-template-columns:minmax(0,1fr)}
-  #tools{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
-  #tools hr{border-top:0;border-left:1px solid var(--line);margin:4px}
-  #charts{height:74vh}
-  aside{border-left:0;border-top:1px solid var(--line);overflow:visible}
-  .badge{margin-left:0}
+  body{grid-template-rows:auto minmax(0,1fr) auto;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  footer,#focus{display:none!important}
+  header{gap:6px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top))}
+  .brand{font-size:0;margin:0 2px}
+  #sym{flex:1;min-width:0;width:auto;min-height:40px}
+  .badge{font-size:12px;padding:3px 8px;max-width:42vw;overflow:hidden;white-space:nowrap}
+  header #tfs{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;justify-content:space-between}
+  header #tfs::-webkit-scrollbar{display:none}
+  header #tfs>button{flex:1 0 auto;min-height:38px;padding:0 8px}
+  .tfmore summary{min-height:38px}
+  .tfpop{position:fixed;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));left:8px;right:8px;width:auto;max-height:60dvh;overflow:auto;z-index:60}
+  .tfg button{min-height:40px}
+  #hctl{display:none}
+  body.m-more #hctl{display:flex;flex-direction:column;gap:10px;position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));max-height:75dvh;overflow:auto;background:var(--pan2);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 16px 18px;z-index:45;box-shadow:0 -12px 32px #000a}
+  #hctl>select,#hctl>.btn,#hctl>details>summary{width:100%;min-height:46px;box-sizing:border-box}
+  #hctl>details{width:100%}
+  #hctl .btn{justify-content:center}
+  .sheet-h{display:flex;justify-content:space-between;align-items:center}
+  .sheet-h b{font-size:16px}
+  .sheet-h button{font:inherit;font-weight:600;color:var(--acc);background:none;border:0;min-height:40px;padding:0 4px;cursor:pointer}
+  .m-credit{display:block;font-size:12px;color:var(--mut);margin:4px 0 0}.m-credit a{color:inherit}
+  #ind-list{position:static;width:auto;box-shadow:none;margin-top:8px}
+  #ind-list label{min-height:40px}
+  main{display:flex;flex-direction:column;min-height:0}
+  #stage{flex:1 1 auto;flex-direction:column;min-height:0;order:1}
+  #charts{height:auto;flex:1 1 0}
+  #side{border-left:0;border-top:1px solid var(--line);flex:1 1 0;height:auto}
+  .pane{flex-basis:15%;min-height:70px}
+  #tools{display:none;order:2;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;border-right:0;border-top:1px solid var(--line);background:var(--pan);padding:6px 8px;gap:4px}
+  #tools::-webkit-scrollbar{display:none}
+  body.m-draw #tools{display:flex}
+  #tools button{flex:none;width:44px;height:44px}
+  #tools hr{border-top:0;border-left:1px solid var(--line);margin:6px 2px;align-self:stretch}
+  aside{display:none;order:3;border-left:0;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  body.m-list aside{display:flex}
+  body.m-list #stage,body.m-list #tools{display:none}
+  #legend{font-size:12px;row-gap:0}
+  #bbar{padding:4px 8px}
+  #mtab{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom);z-index:46;position:relative}
+  #mtab button{background:none;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 0;font:inherit;font-size:11px;font-weight:600;min-height:56px;cursor:pointer}
+  #mtab button[aria-pressed=true]{color:var(--acc)}
+  #mtab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  #toast{bottom:calc(72px + env(safe-area-inset-bottom))}
+  #srch{padding-top:max(12px,env(safe-area-inset-top))}
 }
 </style>
   <aside>
@@ -244,6 +287,12 @@ body.focus aside,body.focus footer{display:none}
     <p id="k-msg" class="k-p" aria-live="polite"></p>
   </div>
 </div>
+<nav id="mtab" aria-label="App sections">
+  <button data-m="chart" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="M8 15l4-5 3 3 5-6"/></svg>Chart</button>
+  <button data-m="draw" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>Draw</button>
+  <button data-m="list" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Watchlist</button>
+  <button data-m="more" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
+</nav>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
@@ -1296,7 +1345,24 @@ fillPickers();
 $('#side').hidden=!st.split;$('#split').setAttribute('aria-pressed',!!st.split);
 pollWatch().then(()=>load());
 setInterval(pollWatch,10000);
+/* phone layout: bottom tabs */
+function mtab(v){
+  const b=document.body;
+  if(v==='more')b.classList.toggle('m-more');
+  else{b.classList.remove('m-more');b.classList.toggle('m-draw',v==='draw');b.classList.toggle('m-list',v==='list');if(v!=='draw'&&tool!=='cursor')setTool('cursor')}
+  const on=b.classList.contains('m-more')?'more':b.classList.contains('m-draw')?'draw':b.classList.contains('m-list')?'list':'chart';
+  document.querySelectorAll('#mtab [data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===on));
 }
-</script>
+const closeMore=()=>{if(document.body.classList.contains('m-more'))mtab('more')};
+$('#mtab').addEventListener('click',e=>{const x=e.target.closest('[data-m]');if(x)mtab(x.dataset.m)});
+$('#sheet-done').addEventListener('click',closeMore);
+$('#stage').addEventListener('pointerdown',closeMore,true);
+$('#watch').addEventListener('click',e=>{if(e.target.closest('[data-s]')&&document.body.classList.contains('m-list')&&matchMedia('(max-width:820px)').matches)mtab('chart')});
+/* install as an app when served from the website */
+if(/^https?:$/.test(location.protocol)&&!/claude\.(ai|site)|claudeusercontent|anthropic/.test(location.hostname)){
+  [['manifest','manifest.webmanifest'],['apple-touch-icon','apple-touch-icon.png'],['icon','icon-192.png']].forEach(([r,h])=>{const l=document.createElement('link');l.rel=r;l.href=h;document.head.appendChild(l)});
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+}</script>
 </body>
 </html>

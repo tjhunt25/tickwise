@@ -18,3 +18,12 @@ Open `index.html` in any modern browser, or visit the GitHub Pages site for this
 - Market data: Binance public API (crypto), Twelve Data with your own key (stocks).
 
 For information only. Not financial advice.
+
+## Install on your phone
+
+Open https://tjhunt25.github.io/tickwise/ and add it to your home screen:
+
+- **iPhone (Safari):** tap Share, then **Add to Home Screen**.
+- **Android (Chrome):** tap the menu, then **Install app** or **Add to Home screen**.
+
+It then opens full screen like an app, with Chart, Draw, Watchlist and Settings tabs at the bottom.
