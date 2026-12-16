@@ -79,7 +79,7 @@ header #tfs{overflow:visible;flex-wrap:wrap;align-items:center}header #tfs>butto
 .tfg+.tfg{margin-top:8px}.tfg b{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}.tfg div{display:flex;flex-wrap:wrap;gap:4px}
 .tfg button{min-width:44px;min-height:32px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;font:inherit;font-size:13px;font-weight:600}
 .tfg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}.tfg button:disabled{opacity:.35;cursor:default}#bbar .seg button{min-height:32px;border-radius:6px;font-weight:600}
-#bbar .bright{display:flex;gap:12px;align-items:center}#logbtn{font:inherit;font-size:13px;font-weight:600;color:var(--mut);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px;min-height:30px;cursor:pointer}#logbtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+#bbar .bright{display:flex;gap:12px;align-items:center}#resetbtn:hover{color:var(--fg,#fff);border-color:var(--acc)}#resetbtn,#logbtn{font:inherit;font-size:13px;font-weight:600;color:var(--mut);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px;min-height:30px;cursor:pointer}#logbtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 #clock{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
 #c-main{flex:1 1 auto;min-height:220px;position:relative}
 #ov{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:hidden}
@@ -134,7 +134,7 @@ header #tfs{overflow:visible;flex-wrap:wrap;align-items:center}header #tfs>butto
     <div id="c-rsi" class="pane"><span class="tag">RSI 14</span></div>
     <div id="c-macd" class="pane"><span class="tag">MACD 12 26 9</span></div>
     <div id="c-stoch" class="pane"><span class="tag">Stoch RSI 14 14 3 3</span></div>
-    <div id="bbar"><span class="bleft"></span><span class="bright"><button id="logbtn" aria-pressed="false" title="Logarithmic price scale">Log</button><span id="clock"></span></span></div>
+    <div id="bbar"><span class="bleft"></span><span class="bright"><button id="resetbtn" title="Reset chart view (Alt+R)">&#8634; Reset</button><button id="logbtn" aria-pressed="false" title="Logarithmic price scale">Log</button><span id="clock"></span></span></div>
   </section>
   <section id="side" aria-label="Second chart" hidden>
     <div id="side-head"><select id="side-sel" aria-label="Second chart coin"></select><span id="side-px">—</span><span id="side-chg"></span></div>
@@ -512,13 +512,15 @@ $('#focus').addEventListener('click',()=>{
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('focus')){document.body.classList.remove('focus');$('#focus').setAttribute('aria-pressed','false')}});
 setInterval(()=>{if(document.hidden)return;if(st.cmp)loadCmp();if(st.split)sideRefresh(false)},60000);
 
+function fitView(){const n=bars.length;if(!n)return;if((cg&&!isStk(st.sym)&&st.rng==='max')||(isStk(st.sym)&&SEC[st.tf]>=604800))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6})}
+function resetView(){if(!bars.length)return;[main,...SUBS].forEach(c=>{try{c.priceScale('right').applyOptions({autoScale:true})}catch(_){}});fitView();if(st.split&&typeof sideC!=='undefined'){try{sideC.priceScale('right').applyOptions({autoScale:true})}catch(_){}sideC.timeScale().fitContent()}requestAnimationFrame(drawOv);toast('Chart reset',1500)}
 function render(fit){
   if(!bars.length)return;
   setPrec();
   mainS.setData(bars.map(fmt));
   volS.setData(hasVol()?bars.map(vfmt):[]);
   calcInd();drawAll();
-  if(fit){const n=bars.length;if((cg&&!isStk(st.sym)&&st.rng==='max')||(isStk(st.sym)&&SEC[st.tf]>=604800))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6});loadCmp();if(st.split)sideRefresh(true)}
+  if(fit){fitView();loadCmp();if(st.split)sideRefresh(true)}
   legend();header();drawWatch();
 }
 
@@ -1029,6 +1031,7 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();delSel()}
   else if(mod&&k==='z'&&!e.shiftKey){e.preventDefault();undo()}
   else if(mod&&(k==='y'||(k==='z'&&e.shiftKey))){e.preventDefault();redoF()}
+  else if(e.altKey&&!mod&&e.code==='KeyR'){e.preventDefault();resetView()}
   else if(!mod&&!e.altKey){const m={t:'trend',h:'hline',a:'alert',f:'fib',r:'rect',n:'note',p:'pos'}[k];if(m)setTool(m)}
 });
 
@@ -1203,6 +1206,7 @@ function applyTheme(){
 new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
 
+$('#resetbtn').addEventListener('click',resetView);
 $('#logbtn').setAttribute('aria-pressed',!!st.log);
 $('#logbtn').addEventListener('click',()=>{st.log=!st.log;save();$('#logbtn').setAttribute('aria-pressed',st.log);drawCmp();if(st.log&&st.cmp)toast('Log scale applies when Compare is off')});
 /* ---------- stocks key dialog ---------- */
