@@ -119,6 +119,7 @@ header #tfs{overflow:visible;flex-wrap:wrap;align-items:center}header #tfs>butto
     <button data-tool="cursor" aria-pressed="true" title="Cursor (Esc)" aria-label="Cursor"><svg viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></svg></button>
     <button data-tool="channel" title="Parallel channel (C)" aria-label="Parallel channel"><svg viewBox="0 0 24 24"><path d="M3 14L15 4M9 20L21 10"/><path d="M6 17L18 7" stroke-dasharray="2 2.5" opacity=".7"/></svg></button>
     <button data-tool="trend" title="Trend line (T)" aria-label="Trend line"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg></button>
+    <button data-tool="arrow" title="Arrow (W)" aria-label="Arrow"><svg viewBox="0 0 24 24"><path d="M5 19L18 6"/><path d="M10 6h8v8"/></svg></button>
     <button data-tool="hline" title="Horizontal line (H)" aria-label="Horizontal line"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><circle cx="12" cy="12" r="2"/></svg></button>
     <button data-tool="fib" title="Fibonacci retracement (F)" aria-label="Fibonacci retracement"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 9h18M3 13h18M3 20h18"/><path d="M5 20L19 4" stroke-dasharray="2 2"/></svg></button>
     <button data-tool="pattern" id="patbtn" title="Patterns: XABCD, ABCD, head and shoulders, triangle, Elliott waves" aria-label="Patterns" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M3 18L8 7l4 8 4-11 5 14"/><circle cx="3" cy="18" r="1.3"/><circle cx="8" cy="7" r="1.3"/><circle cx="12" cy="15" r="1.3"/><circle cx="16" cy="4" r="1.3"/><circle cx="21" cy="18" r="1.3"/></svg></button>
@@ -483,7 +484,7 @@ const ichiF=()=>{const N=bars.length,ten=[],kij=[],a=[],b=[],chi=[];for(let i=0;
 const macdF=a=>{const f=ema(a,12),s=ema(a,26),m=a.map((_,i)=>f[i]!=null&&s[i]!=null?f[i]-s[i]:null),sg=ema(m,9),h=m.map((v,i)=>v!=null&&sg[i]!=null?v-sg[i]:null);return{m,sg,h}};
 
 /* ---------- formatting ---------- */
-const precFor=p=>p>=100?2:p>=1?4:p>=.01?5:8;
+const precFor=(p,sym)=>(sym&&isStk(sym)&&p>=1)||p>=100?2:p>=1?4:p>=.01?5:8;
 const fnum=(v,p)=>v.toLocaleString(undefined,{minimumFractionDigits:p,maximumFractionDigits:p});
 const fp=v=>fnum(v,prec);
 const fany=v=>fnum(v,precFor(v));
@@ -506,7 +507,7 @@ const vfmt=b=>({time:b.time,value:b.volume,color:(b.close>=b.open?P.up:P.dn)+'55
 const hasVol=()=>st.inds.vol&&bars.length&&bars[0].volume!=null;
 
 function setPrec(){
-  const L=bars[bars.length-1];prec=L?precFor(L.close):2;
+  const L=bars[bars.length-1];prec=L?precFor(L.close,st.sym):2;
   const pf={priceFormat:{type:'price',precision:prec,minMove:10**-prec}};
   [mainS,smaS,emaS,bbU,bbM,bbL,vwapS,...Object.values(ichS)].forEach(s=>s.applyOptions(pf));
 }
@@ -562,7 +563,7 @@ async function loadSide(){
   const s=st.side||'ETHUSDT';$('#side-sel').value=s;
   try{
     const b=await barsFor(s);if(s!==st.side||!b.length)return;
-    const L=b[b.length-1],p=precFor(L.close);
+    const L=b[b.length-1],p=precFor(L.close,st.side);
     sideS.applyOptions({priceFormat:{type:'price',precision:p,minMove:10**-p}});
     sideS.setData(b.map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close})));
     $('#side-px').textContent=fany(L.close);
@@ -583,7 +584,8 @@ $('#focus').addEventListener('click',()=>{
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('focus')){document.body.classList.remove('focus');$('#focus').setAttribute('aria-pressed','false')}});
 setInterval(()=>{if(document.hidden)return;if(st.cmp)loadCmp();if(st.split)sideRefresh(false)},60000);
 
-function fitView(){const n=bars.length;if(!n)return;if((cg&&!isStk(st.sym)&&st.rng==='max')||(isStk(st.sym)&&SEC[st.tf]>=604800))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6})}
+let exView=null;
+function fitView(){const n=bars.length;if(!n)return;if(exView&&st.sym==='STK:MSTR'&&st.tf==='1W'){const v=exView;exView=null;main.timeScale().setVisibleLogicalRange({from:tToL(v.from),to:tToL(v.to)});return}if((cg&&!isStk(st.sym)&&st.rng==='max')||(isStk(st.sym)&&SEC[st.tf]>=604800))main.timeScale().fitContent();else main.timeScale().setVisibleLogicalRange({from:Math.max(0,n-160),to:n+6})}
 function resetView(){if(!bars.length)return;[main,...SUBS].forEach(c=>{try{c.priceScale('right').applyOptions({autoScale:true})}catch(_){}});fitView();if(st.split&&typeof sideC!=='undefined'){try{sideC.priceScale('right').applyOptions({autoScale:true})}catch(_){}sideC.timeScale().fitContent()}requestAnimationFrame(drawOv);toast('Chart reset',1500)}
 function render(fit){
   if(!bars.length)return;
@@ -885,8 +887,8 @@ const PATS={xabcd:{n:5,name:'XABCD pattern',lab:['X','A','B','C','D']},cypher:{n
   hs:{n:7,name:'Head and shoulders',lab:['Start','Left shoulder','Neckline','Head','Neckline','Right shoulder','End'],skip:[0,2,4,6]},tri:{n:4,name:'Triangle',lab:['A','B','C','D']},
   drives:{n:7,name:'Three drives',lab:['Start','Drive 1','A','Drive 2','B','Drive 3','End'],skip:[0,6]},ew5:{n:6,name:'Impulse wave',lab:['0','1','2','3','4','5']},abc:{n:4,name:'Correction wave',lab:['0','A','B','C']}};
 let patType=(()=>{try{return localStorage.getItem('tw_pat')||'xabcd'}catch(_){return'xabcd'}})();if(!PATS[patType])patType='xabcd';
-const NEED={trend:2,fib:2,rect:2,pos:3,channel:3,arc:3,get pattern(){return PATS[patType].n}};
-const HINTS={channel:['Click the start of the channel line','Click the end of the line','Click to set the channel width'],arc:['Click where the curve starts','Click where it ends','Click the bottom (or top) of the curve'],trend:['Click the first point','Click the second point'],fib:['Click the swing start (a high or low)','Click the swing end'],rect:['Click one corner','Click the opposite corner'],pos:['Click your entry price','Click your target','Click your stop'],measure:['Click and drag, or click two points, to measure'],hline:['Click a price level'],alert:['Click the price to alert at'],note:['Click where the note goes']};
+const NEED={arrow:2,trend:2,fib:2,rect:2,pos:3,channel:3,arc:3,get pattern(){return PATS[patType].n}};
+const HINTS={arrow:['Click where the arrow starts','Click where it points to'],channel:['Click the start of the channel line','Click the end of the line','Click to set the channel width'],arc:['Click where the curve starts','Click where it ends','Click the bottom (or top) of the curve'],trend:['Click the first point','Click the second point'],fib:['Click the swing start (a high or low)','Click the swing end'],rect:['Click one corner','Click the opposite corner'],pos:['Click your entry price','Click your target','Click your stop'],measure:['Click and drag, or click two points, to measure'],hline:['Click a price level'],alert:['Click the price to alert at'],note:['Click where the note goes']};
 function setTool(t){
   tool=t;pts=[];
   document.querySelectorAll('#tools [data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
@@ -913,11 +915,16 @@ function loadMstrExample(){
     L(pt('2020-01-20',16.56),pt('2024-11-11',1.56),W),
     {k:'r',a:pt('2021-01-04',56.66),b:pt('2026-12-21',50.78),c:B,w:1.5,ex:'mstr'},
     {k:'u',a:pt('2021-01-11',54.63),b:pt('2024-01-29',54.63),m:pt('2022-09-12',12.67),c:B,w:2,ex:'mstr'},
-    {k:'n',a:pt('2019-02-04',40),txt:'Breakout zone $51–57: retest',c:B,ex:'mstr'}
+    {k:'n',a:pt('2019-02-04',40),txt:'Breakout zone $51–57: retest',c:B,ex:'mstr'},
+    ...[[['2020-09-28',9.23],['2020-07-27',12.07]],[['2023-12-11',25.06],['2023-10-30',31.97]],[['2024-11-18',108.04],['2024-10-07',136.17]]].map(([f,t])=>({k:'w',a:pt(...f),b:pt(...t),c:'#26a874',w:3,ex:'mstr'})),
+    {k:'w',a:pt('2026-12-14',15.39),b:pt('2026-12-14',46.06),c:'#e5484d',w:6,ex:'mstr'},
+    {k:'w',a:pt('2027-04-19',33.56),b:pt('2027-04-19',95.65),c:Yl,w:6,ex:'mstr'}
   ];
   const key='STK:MSTR|1W';st.draw[key]=(st.draw[key]||[]).filter(d=>d.ex!=='mstr').concat(items.map(d=>({...d,id:nid()})));
+  st.inds.cyc=false;st.inds.sma=false;document.querySelectorAll('#ind-list [data-ind="cyc"],#ind-list [data-ind="sma"]').forEach(x=>x.checked=false);
   st.tf='1W';st.log=true;$('#logbtn').setAttribute('aria-pressed',true);const prev=st.sym;st.sym='STK:MSTR';save();load(prev===st.sym?undefined:prev);
-  toast('MSTR weekly layout added: channel lines, trendline, breakout zone and rounded bottom',3500);
+  exView={from:UT('2016-08-01'),to:UT('2028-09-01')};
+  toast('MSTR weekly layout added. Click any line or arrow to edit it. Halving markers and SMA were turned off to match; turn them back on in Indicators.',5000);
 }
 $('#patmenu').addEventListener('click',e=>{if(e.target.closest('[data-ex]')){closePatMenu();loadMstrExample();return}const x=e.target.closest('[data-pat]');if(!x)return;patType=x.dataset.pat;try{localStorage.setItem('tw_pat',patType)}catch(_){}closePatMenu();setTool('pattern')});
 document.addEventListener('pointerdown',e=>{if(!$('#patmenu').hidden&&!e.target.closest('#patmenu,#patbtn'))closePatMenu()});
@@ -954,6 +961,7 @@ function place(pnt){
   if(tool==='trend'){if(Math.abs(X(a.t)-X(b.t))<2&&Math.abs(a.p-b.p)<1e-12){pts.pop();return}finish({k:'t',a,b})}
   else if(tool==='fib'){if(a.p===b.p){pts.pop();return}finish({k:'f',a,b})}
   else if(tool==='rect')finish({k:'r',a,b});
+  else if(tool==='arrow'){if(Math.abs(X(a.t)-X(b.t))<2&&Math.abs(Y(a.p)-Y(b.p))<2){pts.pop();return}finish({k:'w',a,b,w:3})}
   else if(tool==='channel'){if(X(a.t)===X(b.t)){pts.splice(1);return}finish({k:'c',a,b,m:c,xr:false})}
   else if(tool==='arc')finish({k:'u',a,b,m:c});
   else if(tool==='pos'){if((b.p-a.p)*(c.p-a.p)>=0){pts.pop();toast('Put the stop on the other side of the entry from the target');return}finish({k:'p',a,b,c})}
@@ -991,7 +999,7 @@ const usdK=p=>'$'+p.toLocaleString(undefined,{maximumFractionDigits:p<10?2:0});
 /* rendering */
 const ov=$('#ov');let ovLast='';
 const pct=(v,b)=>{const x=(v/b-1)*100;return(x>=0?'+':'')+x.toFixed(2)+'%'};
-const colOf=d=>(typeof d.c==='string'?d.c:d.col)||(d.k==='g'||d.k==='c'?P.ema:d.k==='u'?'#4ea8f2':d.k==='n'?P.sma:d.k==='h'?P.acc:d.k==='t'?P.ema:P.acc);
+const colOf=d=>(typeof d.c==='string'?d.c:d.col)||(d.k==='w'?P.up:d.k==='g'||d.k==='c'?P.ema:d.k==='u'?'#4ea8f2':d.k==='n'?P.sma:d.k==='h'?P.acc:d.k==='t'?P.ema:P.acc);
 const wOf=d=>d.w||(d.k==='t'||d.k==='h'?2:1.5);
 const dashOf=d=>DASH[d.ls||'solid'];
 const extTo=(x0,y0,x1,y1,W)=>{if(Math.abs(x1-x0)<1e-6)return[x1,y1];const xe=x1>x0?W+40:-40;return[xe,y0+(y1-y0)*(xe-x0)/(x1-x0)]};
@@ -1002,6 +1010,8 @@ function shape(d,W,prev){
   if(d.k==='g')return patSvg(d,W,c,w,da,g,id);
   const x0=X(d.a.t),y0=Y(d.a.p);if(x0==null||y0==null)return'';
   if(d.k==='t'){const x1=X(d.b.t),y1=Y(d.b.p);if(x1==null||y1==null)return'';const[ex,ey]=d.xr?extTo(x0,y0,x1,y1,W):[x1,y1];return g(`<line class="hit" x1="${x0}" y1="${y0}" x2="${ex}" y2="${ey}"/><line x1="${x0}" y1="${y0}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="${w}" stroke-dasharray="${da}" stroke-linecap="round"/>`,H(id,'a',x0,y0,c)+H(id,'b',x1,y1,c))}
+  if(d.k==='w'){const x1=X(d.b.t),y1=Y(d.b.p);if(x1==null||y1==null)return'';const L=Math.hypot(x1-x0,y1-y0)||1,ux=(x1-x0)/L,uy=(y1-y0)/L,hs=Math.min(L*.6,7+w*3),hw=hs*.6,bx=x1-ux*hs,by=y1-uy*hs;
+    return g(`<line class="hit" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/><line x1="${x0}" y1="${y0}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width="${w}" stroke-dasharray="${da}" stroke-linecap="round"/><polygon class="body" points="${x1},${y1} ${bx-uy*hw},${by+ux*hw} ${bx+uy*hw},${by-ux*hw}" fill="${c}"/>`,H(id,'a',x0,y0,c)+H(id,'b',x1,y1,c))}
   if(d.k==='c'){const x1=X(d.b.t),y1=Y(d.b.p),xm=X(d.m.t),ym=Y(d.m.p);if(x1==null||y1==null||xm==null||ym==null)return'';
     const dy=ym-(x1===x0?y0:y0+(y1-y0)*(xm-x0)/(x1-x0)),[ex,ey]=d.xr?extTo(x0,y0,x1,y1,W):[x1,y1];
     const mx=(x0+x1)/2,my=(y0+y1)/2+dy;
@@ -1076,6 +1086,7 @@ function drawOv(){
       else if(tool==='fib')prev={k:'f',a,b:hover};
       else if(tool==='pos')prev=pts.length===1?{k:'p',a,b:hover}:{k:'p',a,b,c:hover};
       else if(tool==='pattern')prev={k:'g',pat:patType,q:[...pts,hover]};
+      else if(tool==='arrow')prev={k:'w',a,b:hover,w:3};
       else if(tool==='channel')prev=pts.length===1?{k:'t',a,b:hover}:{k:'c',a,b,m:hover};
       else if(tool==='arc')prev=pts.length===1?{k:'t',a,b:hover}:{k:'u',a,b,m:hover};
     }
@@ -1237,7 +1248,7 @@ document.addEventListener('keydown',e=>{
   else if(mod&&k==='z'&&!e.shiftKey){e.preventDefault();undo()}
   else if(mod&&(k==='y'||(k==='z'&&e.shiftKey))){e.preventDefault();redoF()}
   else if(e.altKey&&!mod&&e.code==='KeyR'){e.preventDefault();resetView()}
-  else if(!mod&&!e.altKey){const m={t:'trend',h:'hline',a:'alert',f:'fib',r:'rect',n:'note',p:'pos',c:'channel',u:'arc'}[k];if(m)setTool(m)}
+  else if(!mod&&!e.altKey){const m={t:'trend',h:'hline',a:'alert',f:'fib',r:'rect',n:'note',p:'pos',c:'channel',u:'arc',w:'arrow'}[k];if(m)setTool(m)}
 });
 
 /* ---------- controls ---------- */
